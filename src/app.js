@@ -12,6 +12,7 @@ const muralRoutes = require('./routes/mural')
 const goalsRoutes = require('./routes/goals')
 const assistantRoutes = require('./routes/assistant')
 const evolutionRoutes = require('./routes/evolution')
+const objectivesRoutes = require('./routes/objectives')
 
 /** Vercel rewrite para /api — normaliza path para rotas Express na raiz. */
 function stripApiPrefix(req, res, next) {
@@ -71,6 +72,7 @@ function createApp() {
   app.use('/goals', goalsRoutes)
   app.use('/assistant', assistantRoutes)
   app.use('/evolution', evolutionRoutes)
+  app.use('/objectives', objectivesRoutes)
 
   app.use(errorHandler)
 

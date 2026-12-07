@@ -87,4 +87,45 @@ async function generatePresenceMessages(presenceInput) {
   return response.json()
 }
 
-module.exports = { analyzeDay, chatWithAurora, generateEvolutionReport, generatePresenceMessages }
+async function generateObjectiveIntake(userId, goal) {
+  const response = await agentsFetch('/objectives/intake', {
+    method: 'POST',
+    body: JSON.stringify({ userId, goal }),
+  })
+  return response.json()
+}
+
+async function generateObjectivePlan(userId, goal, answers) {
+  const response = await agentsFetch('/objectives/plan', {
+    method: 'POST',
+    body: JSON.stringify({ userId, goal, answers }),
+  })
+  return response.json()
+}
+
+async function generateObjectiveRealignment(userId, objective, recentEvents, checkIn) {
+  const response = await agentsFetch('/objectives/realign', {
+    method: 'POST',
+    body: JSON.stringify({ userId, objective, recentEvents, checkIn }),
+  })
+  return response.json()
+}
+
+async function generateObjectiveStepGuide(userId, payload) {
+  const response = await agentsFetch('/objectives/step-guide', {
+    method: 'POST',
+    body: JSON.stringify({ userId, ...payload }),
+  })
+  return response.json()
+}
+
+module.exports = {
+  analyzeDay,
+  chatWithAurora,
+  generateEvolutionReport,
+  generatePresenceMessages,
+  generateObjectiveIntake,
+  generateObjectivePlan,
+  generateObjectiveRealignment,
+  generateObjectiveStepGuide,
+}
