@@ -119,6 +119,14 @@ async function generateObjectiveStepGuide(userId, payload) {
   return response.json()
 }
 
+async function generateObjectiveCharacter(userId, payload) {
+  const response = await agentsFetch('/objectives/character', {
+    method: 'POST',
+    body: JSON.stringify({ userId, ...payload }),
+  })
+  return response.json()
+}
+
 module.exports = {
   analyzeDay,
   chatWithAurora,
@@ -128,4 +136,5 @@ module.exports = {
   generateObjectivePlan,
   generateObjectiveRealignment,
   generateObjectiveStepGuide,
+  generateObjectiveCharacter,
 }

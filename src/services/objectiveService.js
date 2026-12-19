@@ -1,5 +1,6 @@
 const { ObjectId } = require('mongodb')
 const { getDb } = require('../adapters/mongo')
+const goalsService = require('./goalsService')
 
 const OBJECTIVE_STATUSES = new Set(['draft', 'active', 'completed', 'archived'])
 const EVENT_TYPES = new Set([
@@ -12,6 +13,10 @@ const EVENT_TYPES = new Set([
   'milestone',
 ])
 const CHECKIN_STATUSES = new Set(['firme', 'agindo', 'travei', 'desviei', 'escassez'])
+const GOAL_MAX = 1000
+const ANSWER_MAX = 1500
+const HABIT_KINDS = new Set(['do', 'avoid'])
+const CHARACTER_LIMITS = { traits: 6, habits: 10 }
 
 function httpError(message, status) {
   const err = new Error(message)
@@ -51,7 +56,7 @@ function normalizeAnswers(answers) {
 
   return answers.map((item, index) => {
     const question = normalizeText(item?.question, `Pergunta ${index + 1}`, 360)
-    const answer = normalizeText(item?.answer, `Resposta ${index + 1}`, 600)
+    const answer = normalizeText(item?.answer, `Resposta ${index + 1}`, ANSWER_MAX)
     const id = optionalText(item?.id, 80) || `answer-${index + 1}`
     return { id, question, answer }
   })
@@ -69,6 +74,64 @@ function normalizePlanSteps(steps) {
     guide: optionalText(step?.guide, 1600),
     done: Boolean(step?.done),
   }))
+}
+
+function normalizeCharacter(raw) {
+  if (!raw || typeof raw !== 'object') throw httpError('Personagem inválido.', 400)
+
+  const summary = optionalText(raw.summary, 320)
+  const rawTraits = Array.isArray(raw.traits) ? raw.traits : []
+  const rawHabits = Array.isArray(raw.habits) ? raw.habits : []
+  if (rawTraits.length === 0) throw httpError('Descreva pelo menos um traço do personagem.', 400)
+  if (rawTraits.length > CHARACTER_LIMITS.traits) {
+    throw httpError(`O personagem pode ter no máximo ${CHARACTER_LIMITS.traits} traços.`, 400)
+  }
+  if (rawHabits.length > CHARACTER_LIMITS.habits) {
+    throw httpError(`A rotina pode ter no máximo ${CHARACTER_LIMITS.habits} hábitos.`, 400)
+  }
+
+  const usedIds = new Set()
+  const uniqueId = (candidate, prefix, index) => {
+    let id = optionalText(typeof candidate === 'string' ? candidate : '', 80) || `${prefix}-${index + 1}`
+    while (usedIds.has(id)) id = `${id}-${index + 1}`
+    usedIds.add(id)
+    return id
+  }
+
+  const traits = rawTraits.map((trait, index) => ({
+    id: uniqueId(trait?.id, 'trait', index),
+    title: normalizeText(trait?.title, `Traço ${index + 1}`, 60),
+    detail: optionalText(trait?.detail, 200),
+  }))
+  const traitIds = new Set(traits.map((trait) => trait.id))
+
+  const habits = rawHabits.map((habit, index) => {
+    const kind = HABIT_KINDS.has(habit?.kind) ? habit.kind : 'do'
+    const traitId = typeof habit?.traitId === 'string' && traitIds.has(habit.traitId) ? habit.traitId : ''
+    const addedWeekStart =
+      typeof habit?.addedWeekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(habit.addedWeekStart)
+        ? habit.addedWeekStart
+        : null
+    return {
+      id: uniqueId(habit?.id, 'habit', index),
+      text: normalizeText(habit?.text, `Hábito ${index + 1}`, 160),
+      kind,
+      traitId,
+      addedWeekStart,
+    }
+  })
+
+  return { summary, traits, habits }
+}
+
+function formatCharacter(character) {
+  if (!character || !Array.isArray(character.traits)) return null
+  return {
+    summary: character.summary || '',
+    traits: character.traits,
+    habits: Array.isArray(character.habits) ? character.habits : [],
+    updatedAt: character.updatedAt || null,
+  }
 }
 
 function formatObjective(objective) {
@@ -89,6 +152,7 @@ function formatObjective(objective) {
     status: OBJECTIVE_STATUSES.has(objective.status) ? objective.status : 'active',
     clarityAnswers: Array.isArray(objective.clarityAnswers) ? objective.clarityAnswers : [],
     plan: Array.isArray(objective.plan) ? objective.plan : [],
+    character: formatCharacter(objective.character),
     lastCheckInAt: objective.lastCheckInAt || null,
     lastStatus: objective.lastStatus || null,
     createdAt: objective.createdAt,
@@ -188,9 +252,17 @@ async function createObjective(userId, payload) {
   const now = new Date()
   const answers = normalizeAnswers(payload.answers)
   const plan = normalizePlanSteps(payload.plan)
+  let character = null
+  if (payload.character) {
+    try {
+      character = { ...normalizeCharacter(payload.character), updatedAt: now }
+    } catch (err) {
+      console.warn('[objectives] personagem da IA descartado:', err.message)
+    }
+  }
 
   const title = normalizeText(payload.title || payload.goal, 'Título', 120)
-  const goal = normalizeText(payload.goal, 'Objetivo', 240)
+  const goal = normalizeText(payload.goal, 'Objetivo', GOAL_MAX)
   const doc = {
     userId: ownerId,
     title,
@@ -207,6 +279,7 @@ async function createObjective(userId, payload) {
     status: 'active',
     clarityAnswers: answers,
     plan,
+    character,
     lastCheckInAt: null,
     lastStatus: null,
     createdAt: now,
@@ -499,6 +572,81 @@ async function applyRegeneratedPlan(userId, objectiveId, answers, aiPlan) {
   return getObjectiveAggregate(userId, objectiveId)
 }
 
+// Preserva em quais semanas cada hábito já virou meta, mesmo após regenerar/editar.
+function carryHabitWeeks(previousCharacter, nextHabits) {
+  const previous = Array.isArray(previousCharacter?.habits) ? previousCharacter.habits : []
+  const byId = new Map(previous.map((habit) => [habit.id, habit.addedWeekStart || null]))
+  const byText = new Map(
+    previous.map((habit) => [String(habit.text || '').trim().toLowerCase(), habit.addedWeekStart || null]),
+  )
+  return nextHabits.map((habit) => ({
+    ...habit,
+    addedWeekStart:
+      habit.addedWeekStart ||
+      byId.get(habit.id) ||
+      byText.get(String(habit.text || '').trim().toLowerCase()) ||
+      null,
+  }))
+}
+
+async function setCharacter(userId, objectiveId, rawCharacter, source = 'user') {
+  const db = getDb()
+  const objective = await getObjectiveDocForUser(userId, objectiveId)
+  const normalized = normalizeCharacter(rawCharacter)
+  const character = {
+    ...normalized,
+    habits: carryHabitWeeks(objective.character, normalized.habits),
+    updatedAt: new Date(),
+  }
+
+  await db.collection('living_objectives').updateOne(
+    { _id: objective._id },
+    { $set: { character, updatedAt: new Date() } },
+  )
+
+  await db.collection('objective_events').insertOne({
+    userId: toUserId(userId),
+    objectiveId: objective._id,
+    type: source === 'ai' ? 'ai_realign' : 'milestone',
+    title: source === 'ai' ? 'Personagem gerado pela IA' : 'Personagem editado',
+    note: character.summary || character.traits.map((trait) => trait.title).join(', '),
+    payload: { traits: character.traits.length, habits: character.habits.length },
+    createdAt: new Date(),
+  })
+
+  return getObjectiveAggregate(userId, objectiveId)
+}
+
+async function addHabitToWeek(userId, objectiveId, habitId) {
+  const db = getDb()
+  const objective = await getObjectiveDocForUser(userId, objectiveId)
+  const habits = Array.isArray(objective.character?.habits) ? objective.character.habits : []
+  const habit = habits.find((item) => item.id === habitId)
+  if (!habit) throw httpError('Hábito não encontrado.', 404)
+
+  const goal = await goalsService.createGoal(userId, { text: habit.text, kind: habit.kind })
+  const nextHabits = habits.map((item) =>
+    item.id === habitId ? { ...item, addedWeekStart: goal.weekStart } : item,
+  )
+
+  await db.collection('living_objectives').updateOne(
+    { _id: objective._id },
+    { $set: { 'character.habits': nextHabits, updatedAt: new Date() } },
+  )
+
+  await db.collection('objective_events').insertOne({
+    userId: toUserId(userId),
+    objectiveId: objective._id,
+    type: 'milestone',
+    title: 'Hábito levado para as metas da semana',
+    note: habit.text,
+    payload: { habitId, goalId: goal.id, weekStart: goal.weekStart },
+    createdAt: new Date(),
+  })
+
+  return { ...(await getObjectiveAggregate(userId, objectiveId)), goal }
+}
+
 async function deleteObjective(userId, objectiveId) {
   const db = getDb()
   const ownerId = toUserId(userId)
@@ -586,4 +734,8 @@ module.exports = {
   deleteObjective,
   applyRegeneratedPlan,
   applyRealignment,
+  setCharacter,
+  addHabitToWeek,
+  GOAL_MAX,
+  ANSWER_MAX,
 }
