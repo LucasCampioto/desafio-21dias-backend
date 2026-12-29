@@ -34,6 +34,9 @@ async function ensureIndexes(database) {
     await database.collection('living_objectives').createIndex({ userId: 1, status: 1, updatedAt: -1 })
     await database.collection('objective_events').createIndex({ objectiveId: 1, createdAt: -1 })
     await database.collection('objective_events').createIndex({ userId: 1, createdAt: -1 })
+    await database.collection('calendar_tasks').createIndex({ userId: 1, archived: 1, objectiveId: 1 })
+    await database.collection('calendar_completions').createIndex({ taskId: 1, date: 1 }, { unique: true })
+    await database.collection('calendar_completions').createIndex({ userId: 1, date: 1 })
   } catch (err) {
     console.warn('ensureIndexes:', err.message)
   }

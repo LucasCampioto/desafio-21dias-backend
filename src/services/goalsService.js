@@ -1,8 +1,14 @@
 const { ObjectId } = require('mongodb')
 const { getDb } = require('../adapters/mongo')
+const {
+  parseISODateUTC,
+  isRealISODate,
+  mondayOnOrBefore,
+  isoDateInTimeZone,
+  todayISO,
+} = require('./dateUtils')
 
 const KINDS = new Set(['do', 'avoid'])
-const WEEK_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_TEXT = 160
 
 function httpError(message, status) {
@@ -11,50 +17,13 @@ function httpError(message, status) {
   return err
 }
 
-function isoDateUTC(date) {
-  const y = date.getUTCFullYear()
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(date.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-function parseISODateUTC(iso) {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d))
-}
-
-function isRealISODate(iso) {
-  if (!WEEK_RE.test(iso)) return false
-  return isoDateUTC(parseISODateUTC(iso)) === iso
-}
-
-function mondayOnOrBefore(iso) {
-  const date = parseISODateUTC(iso)
-  const day = date.getUTCDay()
-  const diff = day === 0 ? -6 : 1 - day
-  date.setUTCDate(date.getUTCDate() + diff)
-  return isoDateUTC(date)
-}
-
 function currentWeekStart() {
-  const iso = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-  return mondayOnOrBefore(iso)
+  return mondayOnOrBefore(todayISO())
 }
 
 function weekStartFromDate(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return currentWeekStart()
-  const iso = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date)
-  return mondayOnOrBefore(iso)
+  return mondayOnOrBefore(isoDateInTimeZone(date))
 }
 
 function assertWeekStart(value) {
