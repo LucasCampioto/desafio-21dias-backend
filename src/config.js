@@ -8,6 +8,13 @@ const config = {
   agentsApiKey: process.env.AGENTS_API_KEY || '',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5174',
   corsAllowVercelPreviews: process.env.CORS_ALLOW_VERCEL_PREVIEWS === 'true',
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
+  telegramBotUsername: (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, ''),
+  telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || '',
+  telegramApiUrl: process.env.TELEGRAM_API_URL || 'https://api.telegram.org',
+  cronSecret: process.env.CRON_SECRET || '',
+  telegramLocalJob: process.env.TELEGRAM_LOCAL_JOB === 'true' && !process.env.VERCEL,
+  appUrl: (process.env.APP_URL || 'http://localhost:5174').replace(/\/$/, ''),
 }
 
 module.exports = config

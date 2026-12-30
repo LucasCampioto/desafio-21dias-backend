@@ -14,6 +14,8 @@ const assistantRoutes = require('./routes/assistant')
 const evolutionRoutes = require('./routes/evolution')
 const objectivesRoutes = require('./routes/objectives')
 const calendarRoutes = require('./routes/calendar')
+const telegramRoutes = require('./routes/telegram')
+const cronRoutes = require('./routes/cron')
 
 /** Vercel rewrite para /api — normaliza path para rotas Express na raiz. */
 function stripApiPrefix(req, res, next) {
@@ -75,6 +77,8 @@ function createApp() {
   app.use('/evolution', evolutionRoutes)
   app.use('/objectives', objectivesRoutes)
   app.use('/calendar', calendarRoutes)
+  app.use('/telegram', telegramRoutes)
+  app.use('/cron', cronRoutes)
 
   app.use(errorHandler)
 

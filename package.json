@@ -8,7 +8,9 @@
     "dev": "nodemon src/server.js",
     "seed:journeys": "node scripts/seed-journeys.js",
     "metrics:refresh": "node scripts/refresh-metrics.js",
-    "presence:now": "node scripts/dev-presence-now.js"
+    "presence:now": "node scripts/dev-presence-now.js",
+    "telegram:webhook": "node scripts/setTelegramWebhook.js",
+    "telegram:dev": "node scripts/telegramDev.js"
   },
   "keywords": [],
   "author": "",

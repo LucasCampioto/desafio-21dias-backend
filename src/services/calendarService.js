@@ -2,6 +2,7 @@ const { ObjectId } = require('mongodb')
 const { getDb } = require('../adapters/mongo')
 const objectiveService = require('./objectiveService')
 const { isRealISODate, todayISO, addDays, weekdayOf, diffDays } = require('./dateUtils')
+const { normalizeReminders, defaultReminders, computeSlots } = require('./reminderSchedule')
 
 const TASKS = 'calendar_tasks'
 const COMPLETIONS = 'calendar_completions'
@@ -114,6 +115,7 @@ function formatTask(task) {
     kind: task.kind === 'avoid' ? 'avoid' : 'do',
     time: task.time || null,
     recurrence: task.recurrence,
+    reminders: task.reminders || defaultReminders(),
     skippedDates: Array.isArray(task.skippedDates) ? task.skippedDates : [],
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
@@ -205,6 +207,7 @@ async function getCalendar(userId, from, to) {
         objectiveId: formatted.objectiveId,
         source: formatted.source,
         recurrence: formatted.recurrence,
+        reminders: formatted.reminders,
         done: doneKeys.has(`${formatted.id}|${iso}`),
       })
     }
@@ -249,6 +252,7 @@ async function createTask(userId, body = {}) {
     kind,
     time: normalizeTime(body.time),
     recurrence: normalizeRecurrence(body.recurrence),
+    reminders: normalizeReminders(body.reminders),
     skippedDates: [],
     archived: false,
     createdAt: now,
@@ -276,6 +280,7 @@ async function updateTask(userId, taskId, body = {}) {
       (iso) => iso >= updates.recurrence.startDate,
     )
   }
+  if (body.reminders !== undefined) updates.reminders = normalizeReminders(body.reminders)
   if (body.objectiveId !== undefined && task.source?.type === 'manual') {
     const resolved = await resolveSource(userId, body.objectiveId || null, { type: 'manual' })
     updates.objectiveId = resolved.objectiveId
@@ -358,6 +363,35 @@ async function deleteTasks(userId, taskIds) {
       { $set: { archived: true, updatedAt: new Date() } },
     )
   return { deleted: result.modifiedCount }
+}
+
+/** Exemplo das mensagens de lembrete para o que está no modal (ainda não salvo). */
+async function previewReminder(userId, body = {}) {
+  const reminderMessageService = require('./reminderMessageService')
+  const ownerId = toUserId(userId)
+  let objectiveId = null
+  if (body.objectiveId) {
+    const objective = await objectiveService.getObjectiveDocForUser(userId, body.objectiveId)
+    objectiveId = objective._id
+  }
+  const reminders = normalizeReminders({ ...(body.reminders || {}), enabled: true })
+  const draft = {
+    _id: body.taskId && ObjectId.isValid(body.taskId) ? new ObjectId(body.taskId) : null,
+    userId: ownerId,
+    objectiveId,
+    title: cleanText(body.title, 'Título', 160, true),
+    notes: cleanText(body.notes, 'Notas', 500, false),
+    kind: KINDS.has(body.kind) ? body.kind : 'do',
+    time: normalizeTime(body.time),
+    reminders,
+  }
+  let streak = 0
+  try {
+    streak = (await getProgress(userId))?.streak?.current || 0
+  } catch {
+    streak = 0
+  }
+  return reminderMessageService.previewMessages(draft, todayISO(), computeSlots(draft.time, reminders), { streak })
 }
 
 async function syncPlanStep(userId, task, done) {
@@ -565,12 +599,15 @@ async function getProgress(userId, objectiveId) {
 }
 
 module.exports = {
+  occursOn,
+  getTaskDoc,
   listTasks,
   getCalendar,
   createTask,
   updateTask,
   deleteTask,
   deleteTasks,
+  previewReminder,
   setOccurrenceDone,
   getSuggestions,
   getProgress,

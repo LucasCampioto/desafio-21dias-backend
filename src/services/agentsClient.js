@@ -2,7 +2,7 @@ const config = require('../config')
 
 const AGENTS_TIMEOUT_MS = Number(process.env.AGENTS_TIMEOUT_MS) || 110_000
 
-async function agentsFetch(path, options = {}) {
+async function agentsFetch(path, { timeoutMs = AGENTS_TIMEOUT_MS, ...options } = {}) {
   const url = `${config.agentsUrl}${path}`
   const headers = {
     'Content-Type': 'application/json',
@@ -11,7 +11,7 @@ async function agentsFetch(path, options = {}) {
   }
 
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), AGENTS_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
     const response = await fetch(url, {
@@ -127,7 +127,17 @@ async function generateObjectiveCharacter(userId, payload) {
   return response.json()
 }
 
+async function generateReminderMessages(userId, payload, { timeoutMs = 25_000 } = {}) {
+  const response = await agentsFetch('/reminders/messages', {
+    method: 'POST',
+    timeoutMs,
+    body: JSON.stringify({ userId, ...payload }),
+  })
+  return response.json()
+}
+
 module.exports = {
+  generateReminderMessages,
   analyzeDay,
   chatWithAurora,
   generateEvolutionReport,

@@ -43,6 +43,13 @@ router.patch(
 )
 
 router.post(
+  '/reminder-preview',
+  handle(async (req, res) => {
+    res.json(await calendarService.previewReminder(req.userId, req.body || {}))
+  }),
+)
+
+router.post(
   '/tasks/bulk-delete',
   handle(async (req, res) => {
     res.json(await calendarService.deleteTasks(req.userId, req.body?.ids))

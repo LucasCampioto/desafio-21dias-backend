@@ -35,6 +35,24 @@ function isoDateInTimeZone(date) {
   }).format(date)
 }
 
+/** Data (AAAA-MM-DD) e hora (HH:MM) atuais no fuso de São Paulo. */
+function nowInTimeZone(date = new Date()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: TIME_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  )
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` }
+}
+
 function todayISO() {
   return isoDateInTimeZone(new Date())
 }
@@ -61,6 +79,7 @@ module.exports = {
   mondayOnOrBefore,
   isoDateInTimeZone,
   todayISO,
+  nowInTimeZone,
   addDays,
   weekdayOf,
   diffDays,

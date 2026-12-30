@@ -37,6 +37,16 @@ async function ensureIndexes(database) {
     await database.collection('calendar_tasks').createIndex({ userId: 1, archived: 1, objectiveId: 1 })
     await database.collection('calendar_completions').createIndex({ taskId: 1, date: 1 }, { unique: true })
     await database.collection('calendar_completions').createIndex({ userId: 1, date: 1 })
+    await database.collection('telegram_links').createIndex({ userId: 1 }, { unique: true })
+    await database.collection('telegram_links').createIndex({ chatId: 1 }, { unique: true })
+    await database.collection('telegram_link_codes').createIndex({ code: 1 }, { unique: true })
+    await database.collection('telegram_link_codes').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+    await database.collection('reminder_log').createIndex({ key: 1 }, { unique: true })
+    await database.collection('reminder_log').createIndex({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 3600 })
+    await database.collection('reminder_snoozes').createIndex({ userId: 1, date: 1 })
+    await database.collection('reminder_messages').createIndex({ key: 1 }, { unique: true })
+    await database.collection('reminder_messages').createIndex({ createdAt: 1 }, { expireAfterSeconds: 3 * 24 * 3600 })
+    await database.collection('reminder_snoozes').createIndex({ createdAt: 1 }, { expireAfterSeconds: 2 * 24 * 3600 })
   } catch (err) {
     console.warn('ensureIndexes:', err.message)
   }
