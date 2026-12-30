@@ -8,6 +8,8 @@ const agentsClient = require('./agentsClient')
 const { addDays, parseISODateUTC } = require('./dateUtils')
 
 const CACHE = 'reminder_messages'
+/** Mude quando as instruções da IA mudarem, para regenerar as mensagens já em cache. */
+const PROMPT_VERSION = 2
 const WEEKDAYS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
 
 const FALLBACK_DO = [
@@ -38,7 +40,7 @@ function versionOf(task, slots) {
   const config = messageConfig(task)
   return crypto
     .createHash('sha1')
-    .update(JSON.stringify([task.title, task.notes, task.kind, task.time, slots, config.guidance]))
+    .update(JSON.stringify([PROMPT_VERSION, task.title, task.notes, task.kind, task.time, slots, config.guidance]))
     .digest('hex')
 }
 
